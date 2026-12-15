@@ -12,8 +12,13 @@ The fixture is a copy of the shared Companion lab v1 vectors. Set
 The call owner must supply the negotiated hello and a **current** ringing
 start for the intended registration, after checking ownership, opt-in and
 whether a wake is still needed. The simulator checks shape, capability,
-binding equality and deadline (at most 90 seconds). It cannot authenticate a
-sender or establish liveness. A production relay would also need server-side
+binding equality and both deadlines. Supply `state` and `remaining_ms` from
+the same active invitation's current description. The owner must report
+1 through 90,000 ms remaining. The relay rejects a stale or unsafe absolute
+timestamp and forwards a valid one unchanged. A clock running 1.3 seconds
+behind HA can otherwise discard a fresh 90-second invitation. Only the six
+wake fields travel to the phone. The simulator cannot authenticate a sender
+or establish liveness. A production relay would also need server-side
 authorization, secure token rotation and revocation, rate limits and atomic
 duplicate suppression. Never expose these functions as an open relay.
 

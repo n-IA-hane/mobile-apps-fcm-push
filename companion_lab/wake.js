@@ -6,7 +6,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const startKeys = ['expires_at_ms', 'invitation_id', 'kind', 'type'];
 const maxRingMs = 90_000;
 
-function wakeFor({ hello, start, state }, registration, nowMs) {
+function wakeFor({ hello, start, state, remaining_ms }, registration, nowMs) {
   if (
     hello?.type !== 'hello' ||
     hello.version !== 1 ||
@@ -21,6 +21,11 @@ function wakeFor({ hello, start, state }, registration, nowMs) {
 
   if (
     state !== 'ringing' ||
+    // The owner measures remaining time on its own monotonic clock. The
+    // relay's wall clock may be behind, e.g. by 1.3s for a 90s invitation.
+    !Number.isSafeInteger(remaining_ms) ||
+    remaining_ms <= 0 ||
+    remaining_ms > maxRingMs ||
     start?.type !== 'call' ||
     start.kind !== 'start' ||
     Object.keys(start).sort().join(',') !== startKeys.join(',') ||
@@ -29,8 +34,7 @@ function wakeFor({ hello, start, state }, registration, nowMs) {
     !Number.isSafeInteger(nowMs) ||
     nowMs < 0 ||
     !Number.isSafeInteger(start.expires_at_ms) ||
-    start.expires_at_ms <= nowMs ||
-    start.expires_at_ms - nowMs > maxRingMs
+    start.expires_at_ms <= nowMs
   ) {
     throw new Error('Expected a current audio call start');
   }

@@ -10,7 +10,12 @@ const vectors = JSON.parse(
   readFileSync(process.env.COMPANION_VECTORS || join(__dirname, 'vectors.json')),
 );
 const { hello, start, wake, end, now_ms: now } = vectors;
-const snapshot = Object.freeze({ hello, start, state: 'ringing' });
+const snapshot = Object.freeze({
+  hello,
+  start,
+  state: 'ringing',
+  remaining_ms: start.expires_at_ms - now,
+});
 const registration = Object.freeze({
   binding_id: hello.binding_id,
   bundleId: 'org.example.Companion',
@@ -83,9 +88,31 @@ for (const build of [fcmStart, apnsVoipStart]) {
     }
   });
 
-  test(build.name + ' rejects late, malformed and excessive deadlines', () => {
+  test(build.name + ' preserves a valid 90s call with a 1.3s clock offset', () => {
+    const expires_at_ms = now + 91_300;
+    const packet = build(
+      { ...snapshot, start: { ...start, expires_at_ms }, remaining_ms: 90_000 },
+      registration,
+      now,
+    );
+    const data = packet.body ?? packet.message.data;
+    assert.equal(Number(data.expires_at_ms), expires_at_ms);
+    assert.equal(Object.hasOwn(data, 'remaining_ms'), false);
+  });
+
+  test(build.name + ' requires a bounded lifetime at the call owner', () => {
+    for (const remaining_ms of [undefined, 0, -1, 90_001, 1.5, '90000', NaN]) {
+      assert.throws(() =>
+        build({ ...snapshot, remaining_ms }, registration, now),
+      );
+    }
+    build({ ...snapshot, remaining_ms: 1 }, registration, now);
+  });
+
+  test(build.name + ' rejects late and malformed absolute deadlines', () => {
     for (const expires_at_ms of [
-      now, now - 1, now + 90_001, now + 1.5, '1800000025000', Infinity, null,
+      now, now - 1, Number.MAX_SAFE_INTEGER + 1, now + 1.5,
+      '1800000025000', Infinity, null,
     ]) {
       assert.throws(() =>
         build({ ...snapshot, start: { ...start, expires_at_ms } }, registration, now),
@@ -100,11 +127,13 @@ for (const build of [fcmStart, apnsVoipStart]) {
     const invalid = [
       end,
       { type: 'notification', message: 'Hello' },
+      { ...start, type: 'notification' },
       { ...start, kind: 'end' },
       { ...start, invitation_id: 'not-an-identifier' },
     ];
     for (const field of [
-      'caller', 'url', 'webhook_id', 'token', 'account', 'sdp', 'binding_id',
+      'caller', 'host', 'url', 'webhook_id', 'token', 'account', 'sdp',
+      'binding_id', 'remaining_ms', 'voipTokenRef', 'fcmTokenRef',
     ]) {
       invalid.push({ ...start, [field]: 'private' });
     }
