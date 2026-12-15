@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const test = require('node:test');
-const { fcmStart, apnsVoipStart } = require('./wake');
+const { fcmStart, fcmHttpV1Start, apnsVoipStart } = require('./wake');
 
 const vectors = JSON.parse(
   readFileSync(process.env.COMPANION_VECTORS || join(__dirname, 'vectors.json')),
@@ -70,7 +70,26 @@ test('ordinary tokens and untrusted topics cannot substitute for PushKit', () =>
   );
 });
 
-for (const build of [fcmStart, apnsVoipStart]) {
+test('HTTP v1 targets only the lab APK and has no notification or address', () => {
+  const request = fcmHttpV1Start(snapshot, registration, now);
+  const admin = fcmStart(snapshot, registration, now);
+  assert.deepEqual(request, {
+    tokenRef: admin.tokenRef,
+    message: {
+      android: {
+        priority: 'high',
+        ttl: '0s',
+        restricted_package_name: 'io.homeassistant.companion.android.debug',
+      },
+      data: admin.message.data,
+    },
+  });
+  assert.throws(() =>
+    fcmHttpV1Start(snapshot, { ...registration, fcmTokenRef: 'not-enrolled' }, now),
+  );
+});
+
+for (const build of [fcmStart, fcmHttpV1Start, apnsVoipStart]) {
   test(build.name + ' requires current HA authorization and capability', () => {
     for (const change of [
       { version: 2 },

@@ -68,6 +68,17 @@ function fcmStart(snapshot, registration, nowMs) {
   };
 }
 
+// The credentialed sender resolves the reference just before transmission.
+// Only the debug application may receive a message from this experiment.
+function fcmHttpV1Start(snapshot, registration, nowMs) {
+  const request = fcmStart(snapshot, registration, nowMs);
+  // HTTP v1 expresses a duration in seconds. The Admin SDK takes milliseconds.
+  request.message.android.ttl = '0s';
+  request.message.android.restricted_package_name =
+    'io.homeassistant.companion.android.debug';
+  return request;
+}
+
 function apnsVoipStart(snapshot, registration, nowMs) {
   const wake = wakeFor(snapshot, registration, nowMs);
   const { voipTokenRef, notificationTokenRef, fcmTokenRef, bundleId } = registration;
@@ -93,4 +104,4 @@ function apnsVoipStart(snapshot, registration, nowMs) {
   };
 }
 
-module.exports = { fcmStart, apnsVoipStart };
+module.exports = { fcmStart, fcmHttpV1Start, apnsVoipStart };
